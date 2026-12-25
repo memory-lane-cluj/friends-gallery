@@ -41,7 +41,8 @@
     padding: 7px 16px; border-radius: 999px; cursor: pointer; transition: all .25s var(--ease); }
   .chip:hover { border-color: #3a3842; }
   .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-  .chip small { opacity: .55; margin-left: 6px; font-size: 12px; }
+  .chip.lucky { margin-left: auto; background: var(--accent); color: #1a1206; border-color: var(--accent); font-weight: 600; }
+  .chip.lucky:hover { filter: brightness(1.1); transform: rotate(-2deg) scale(1.04); }
   .chip:focus-visible, .tile:focus-visible, .lb button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   main { padding: 8px clamp(10px, 3vw, 40px) 80px; transition: opacity .3s var(--ease), transform .3s var(--ease); }
@@ -97,11 +98,16 @@
   <h1>Photos over the <span>years</span></h1>
   <div class="stats" id="stats">Loading…</div>
 </header>
-<nav aria-label="Filter by year"><div class="chips" id="chips"></div></nav>
+<nav aria-label="View options"><div class="chips" id="chips">
+  <button class="chip" data-m="folder">📁 As in folder</button>
+  <button class="chip" data-m="shuffle">🔀 Shuffle</button>
+  <button class="chip" data-m="cats">🏷️ Categories</button>
+  <button class="chip lucky" id="random">🎲 Random Photo/Video</button>
+</div></nav>
 <main id="main"></main>
 
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Photo viewer">
-  <div class="bar"><span id="lbCount"></span><button id="lbClose" aria-label="Close">✕</button></div>
+  <div class="bar"><span id="lbCount"></span><span><button id="lbAgain" aria-label="Another random one" hidden>🎲</button> <button id="lbClose" aria-label="Close">✕</button></span></div>
   <div class="stage" id="stage">
     <button class="nav prev" id="lbPrev" aria-label="Previous">‹</button>
     <button class="nav next" id="lbNext" aria-label="Next">›</button>
@@ -113,22 +119,32 @@
 const $ = id => document.getElementById(id);
 const src = (id, w) => `https://lh3.googleusercontent.com/d/${id}=w${w}`;
 const fmt = d => d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Date unknown";
-let all = [], shown = [], year = "all", cur = -1;
+let all = [], shown = [], cats = [], mode = "folder", cur = -1, single = false;
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 const io = new IntersectionObserver(es => es.forEach(e => {
   if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
 }), { rootMargin: "0px 0px -40px" });
 
+function groups() {
+  if (mode === "shuffle") return [["", shuffle(all)]];
+  if (mode !== "cats") return [["", all]];
+  const byId = new Map(all.map(p => [p.id, p])), seen = new Set();
+  const out = cats.map(c => [`${c.emoji} ${c.name}`, c.ids.filter(id => byId.has(id) && !seen.has(id) && seen.add(id)).map(id => byId.get(id)), c.blurb])
+    .filter(g => g[1].length);
+  const rest = all.filter(p => !seen.has(p.id));
+  if (rest.length) out.push(["✨ Fresh arrivals", rest, "Just landed, still waiting for a category"]);
+  return out;
+}
+
 function render() {
-  shown = year === "all" ? all : all.filter(p => p.year === year);
-  const groups = Map.groupBy ? Map.groupBy(shown, p => p.year)
-    : shown.reduce((m, p) => m.set(p.year, [...(m.get(p.year) || []), p]), new Map());
-  const main = $("main");
+  const main = $("main"), gs = groups();
+  shown = gs.flatMap(g => g[1]);
   main.innerHTML = shown.length ? "" : `<p class="empty">No photos yet — add some to the Drive folder.</p>`;
   let idx = 0;
-  for (const [y, items] of groups) {
+  for (const [title, items, blurb] of gs) {
     const s = document.createElement("section");
-    s.innerHTML = `<div class="year"><h2>${y}</h2><span>${items.length} ${items.length === 1 ? "memory" : "memories"}</span></div><div class="grid"></div>`;
+    s.innerHTML = (title ? `<div class="year"><h2>${title}</h2><span>${blurb ? blurb + " · " : ""}${items.length}</span></div>` : "") + `<div class="grid"></div>`;
     const grid = s.lastElementChild;
     items.forEach((p, k) => {
       const ar = Math.min(Math.max(p.w / p.h, .5), 2.5);
@@ -137,11 +153,11 @@ function render() {
       b.style.flex = `${ar} 1 calc(var(--row) * ${ar})`;
       b.style.transitionDelay = `${(k % 8) * 45}ms`;
       b.dataset.i = idx++;
-      b.setAttribute("aria-label", `${p.type === "video" ? "Video" : "Photo"} from ${fmt(p.date)}`);
+      b.setAttribute("aria-label", `${p.type === "video" ? "Video" : "Photo"}${p.date ? " from " + fmt(p.date) : ""}`);
       const w = Math.round(ar * 500);
       b.innerHTML = `<img loading="lazy" decoding="async" alt="" src="${src(p.id, w)}"
         srcset="${src(p.id, w)} 1x, ${src(p.id, w * 2)} 2x">${p.type === "video" ? '<span class="play"></span>' : ""}
-        <span class="meta">${fmt(p.date)}</span>`;
+        ${p.date ? `<span class="meta">${fmt(p.date)}</span>` : ""}`;
       const img = b.firstElementChild;
       img.onload = () => img.classList.add("ok");
       img.onerror = () => { img.classList.add("ok"); img.removeAttribute("srcset"); };
@@ -152,26 +168,25 @@ function render() {
   }
 }
 
-function chips() {
-  const years = [...new Set(all.map(p => p.year))];
-  const count = y => all.filter(p => p.year === y).length;
-  $("chips").innerHTML = [["all", "All", all.length], ...years.map(y => [y, y, count(y)])]
-    .map(([v, l, n]) => `<button class="chip" data-y="${v}" aria-pressed="${v === year}">${l}<small>${n}</small></button>`).join("");
-  $("chips").onclick = e => {
-    const c = e.target.closest(".chip"); if (!c || c.dataset.y === year) return;
-    year = c.dataset.y;
-    document.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === c));
-    history.replaceState(null, "", year === "all" ? location.pathname : `#${year}`);
-    const m = $("main"); m.classList.add("out");
-    setTimeout(() => { render(); scrollTo({ top: $("main").offsetTop - 70, behavior: "smooth" }); m.classList.remove("out"); }, 250);
-  };
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll(".chip[data-m]").forEach(x => x.setAttribute("aria-pressed", x.dataset.m === m));
+  history.replaceState(null, "", m === "folder" ? location.pathname : `#${m}`);
+  const el = $("main"); el.classList.add("out");
+  setTimeout(() => { render(); el.classList.remove("out"); }, 250);
 }
+$("chips").onclick = e => {
+  const c = e.target.closest(".chip[data-m]");
+  if (c && (c.dataset.m !== mode || mode === "shuffle")) setMode(c.dataset.m); // tapping Shuffle again reshuffles
+};
+$("random").onclick = () => { if (all.length) openLb(0, true); };
 
 /* lightbox */
 const lb = $("lb"), stage = $("stage");
 function show(i, dir = 0) {
-  cur = (i + shown.length) % shown.length;
-  const p = shown[cur];
+  const list = single ? all : shown;
+  cur = single ? Math.random() * all.length | 0 : (i + list.length) % list.length;
+  const p = list[cur];
   stage.querySelectorAll("img,iframe").forEach(el => {
     el.style.opacity = 0; el.style.transform = `translateX(${-dir * 40}px)`; setTimeout(() => el.remove(), 350);
   });
@@ -181,16 +196,21 @@ function show(i, dir = 0) {
   el.style.opacity = 0; el.style.transform = `translateX(${dir * 40}px)`;
   stage.append(el);
   requestAnimationFrame(() => requestAnimationFrame(() => { el.style.opacity = 1; el.style.transform = "none"; }));
-  $("lbCount").textContent = `${cur + 1} / ${shown.length}`;
-  $("lbFoot").textContent = fmt(p.date);
+  $("lbCount").textContent = single ? "🎲 Random pick" : `${cur + 1} / ${list.length}`;
+  $("lbFoot").textContent = p.date ? fmt(p.date) : "";
+  if (single) return;
   // preload neighbours
-  [1, -1].forEach(d => { const n = shown[(cur + d + shown.length) % shown.length]; if (n.type === "image") new Image().src = src(n.id, Math.min(2400, Math.round(innerWidth * devicePixelRatio))); });
+  [1, -1].forEach(d => { const n = list[(cur + d + list.length) % list.length]; if (n.type === "image") new Image().src = src(n.id, Math.min(2400, Math.round(innerWidth * devicePixelRatio))); });
 }
-function openLb(i) { lb.classList.add("open"); document.body.style.overflow = "hidden"; show(i); $("lbClose").focus(); }
+function openLb(i, rnd = false) {
+  single = rnd; $("lbAgain").hidden = !rnd; $("lbPrev").hidden = $("lbNext").hidden = rnd;
+  lb.classList.add("open"); document.body.style.overflow = "hidden"; show(i); $("lbClose").focus();
+}
+$("lbAgain").onclick = () => show(0, 1);
 function closeLb() {
   lb.classList.remove("open"); document.body.style.overflow = "";
   setTimeout(() => stage.querySelectorAll("img,iframe").forEach(e => e.remove()), 300);
-  document.querySelector(`.tile[data-i="${cur}"]`)?.focus();
+  (single ? $("random") : document.querySelector(`.tile[data-i="${cur}"]`))?.focus();
 }
 $("lbClose").onclick = closeLb;
 $("lbPrev").onclick = () => show(cur - 1, -1);
@@ -209,16 +229,14 @@ lb.addEventListener("touchend", e => {
   if (Math.abs(dx) > 50) dx < 0 ? show(cur + 1, 1) : show(cur - 1, -1);
 });
 
-fetch("photos.json", { cache: "no-store" }).then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] })).then(d => {
-  all = d.items.map(p => ({ ...p, year: p.date.slice(0, 4) || "Undated" }))
-    .sort((a, b) => (!a.date - !b.date) || a.date.localeCompare(b.date)); // undated last
-  const ys = [...new Set(all.map(p => p.year))], dated = ys.filter(y => y !== "Undated");
-  $("stats").textContent = all.length
-    ? `${all.length} ${all.length === 1 ? "memory" : "memories"}${dated.length ? ` · ${dated[0]}${dated.length > 1 ? ` – ${dated.at(-1)}` : ""}` : ""}`
-    : "New photos are on their way.";
-  const h = decodeURIComponent(location.hash.slice(1));
-  if (ys.includes(h)) year = h;
-  chips(); render();
+const load = f => fetch(f, { cache: "no-store" }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+Promise.all([load("photos.json"), load("categories.json")]).then(([d, c]) => {
+  all = d.items || []; cats = c.categories || [];
+  $("stats").textContent = all.length ? `${all.length} ${all.length === 1 ? "memory" : "memories"} · tap 🎲 for a surprise` : "New photos are on their way.";
+  const h = location.hash.slice(1);
+  mode = ["shuffle", "cats"].includes(h) ? h : "folder";
+  document.querySelectorAll(".chip[data-m]").forEach(x => x.setAttribute("aria-pressed", x.dataset.m === mode));
+  render();
 });
 </script>
 </body>

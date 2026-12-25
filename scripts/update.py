@@ -118,7 +118,7 @@ def main():
                       "w": w or 16, "h": h or (9 if t == "video" else 12)})
     if not files and old:
         sys.exit("folder listing came back empty, keeping the old photos.json")
-    items.sort(key=lambda p: (not p["date"], p["date"], p["name"]))  # undated last
+    # keep the folder's own order; the page sorts/shuffles/groups itself
     json.dump({"folder": FOLDER, "items": items}, open(OUT, "w"), indent=1)
     print(f"{len(items)} items ({len(items) - len(set(old) & {i['id'] for i in items})} new)")
 
