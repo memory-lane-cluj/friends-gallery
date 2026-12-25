@@ -99,7 +99,7 @@
   .deal { display: block; margin: 18px auto 0; }
 
   /* overlays */
-  .ov { position: fixed; inset: 0; z-index: 10; background: #000; display: grid; grid-template-rows: auto 1fr auto;
+  .ov { position: fixed; inset: 0; z-index: 10; background: #000; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
     opacity: 0; pointer-events: none; transition: opacity .3s var(--ease); }
   .ov.open { opacity: 1; pointer-events: auto; }
   .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px;
@@ -107,9 +107,9 @@
   .rbtn { background: #ffffff14; border: 0; min-width: 44px; height: 44px; border-radius: 22px; padding: 0 12px;
     font-size: 20px; cursor: pointer; transition: background .2s; }
   .rbtn:hover { background: #ffffff2a; }
-  .stage { position: relative; display: grid; place-items: center; overflow: hidden; touch-action: pan-y; }
+  .stage { position: relative; display: grid; place-items: center; overflow: hidden; touch-action: pan-y; min-height: 0; }
   .stage > img, .stage > iframe { max-width: 100%; max-height: 100%; grid-area: 1/1; transition: opacity .35s var(--ease), transform .35s var(--ease); }
-  .stage > img { object-fit: contain; width: 100%; height: 100%; }
+  .stage > img { position: absolute; inset: 0; object-fit: contain; width: 100%; height: 100%; }
   .stage > iframe { width: min(100%, 1100px); aspect-ratio: 16/9; border: 0; border-radius: 8px; background: #111; }
   .navb { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; }
   .prev { left: 12px; } .next { right: 12px; }
@@ -126,9 +126,13 @@
 
   /* slideshow (Ken Burns) */
   #ss { grid-template-rows: 1fr; cursor: none; }
-  #ss .k { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.6s ease; }
-  #ss .k.on { opacity: 1; animation: kb 7s linear forwards; }
-  @keyframes kb { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.18) translate(var(--kx), var(--ky)); } }
+  #ss { overflow: hidden; }
+  #ss .k { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s ease; }
+  #ss .k img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #ss .k .bg { object-fit: cover; filter: blur(40px) brightness(.45); transform: scale(1.2); }
+  #ss .k.on { opacity: 1; }
+  #ss .k.on .fg { animation: kb 7s ease-out forwards; }
+  @keyframes kb { from { transform: scale(.94) translate(var(--kx), var(--ky)); } to { transform: none; } } /* ends on the full photo */
   #ss .bar { position: absolute; inset: 0 0 auto; background: linear-gradient(#000a, transparent); opacity: 0; transition: opacity .4s; }
   #ss.ui .bar { opacity: 1; } #ss.ui { cursor: default; }
 
@@ -216,7 +220,7 @@
 </div>
 
 <div class="ov" id="ss" role="dialog" aria-modal="true" aria-label="Slideshow">
-  <img class="k" alt=""><img class="k" alt="">
+  <div class="k"><img class="bg" alt=""><img class="fg" alt=""></div><div class="k"><img class="bg" alt=""><img class="fg" alt=""></div>
   <div class="bar"><span id="ssTxt">Slideshow · tap to show controls</span><span><button class="rbtn" id="ssPause" aria-label="Pause">⏸</button> <button class="rbtn" data-close aria-label="Close">✕</button></span></div>
 </div>
 
@@ -474,10 +478,11 @@ function ssNext() {
   if (!ssList.length) return;
   const p = ssList[ssI++ % ssList.length], k = ks[ssI % 2], other = ks[(ssI + 1) % 2];
   const go = () => {
-    k.style.setProperty("--kx", (Math.random() * 8 - 4) + "%"); k.style.setProperty("--ky", (Math.random() * 8 - 4) + "%");
+    k.style.setProperty("--kx", (Math.random() * 4 - 2) + "%"); k.style.setProperty("--ky", (Math.random() * 4 - 2) + "%");
     k.classList.remove("on"); void k.offsetWidth; k.classList.add("on"); other.classList.remove("on");
   };
-  k.onload = go; k.onerror = () => ssNext(); k.src = src(p.id, big());
+  const fg = k.querySelector(".fg"), u = src(p.id, big());
+  fg.onload = go; fg.onerror = () => ssNext(); fg.src = u; k.querySelector(".bg").src = u;
   clearTimeout(ssTimer); if (!ssPaused) ssTimer = setTimeout(ssNext, 6000);
 }
 $("ssBtn").onclick = () => {
