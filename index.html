@@ -536,7 +536,7 @@ function throwback() {
 }
 
 const load = f => fetch(f, { cache: "no-store" }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-Promise.all([load("photos.json"), load("categories.json"), load("loves.json")]).then(([d, c, l]) => {
+Promise.all([load("photos.json"), load("categories.json"), fetch("https://raw.githubusercontent.com/AtelierulMuresan/friends-gallery/main/loves.json").then(r => r.ok ? r.json() : {}).catch(() => ({}))]).then(([d, c, l]) => {
   all = d.items || []; cats = c.categories || []; loves = l || {};
   const v = all.filter(p => p.type === "video").length;
   $("stats").textContent = all.length ? `${all.length - v} photos · ${v} videos · shake your phone for a surprise 🎲` : "New photos are on their way.";

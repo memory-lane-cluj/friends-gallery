@@ -7,6 +7,7 @@ NS, API = "friends-gallery-am", "https://abacus.jasoncameron.dev"  # must match 
 
 def count(key, retry=True):
     try:
+        time.sleep(0.6)  # one request at a time, well under the API rate limit
         with urllib.request.urlopen(f"{API}/get/{NS}/{key}", timeout=20) as r:
             return json.load(r).get("value", 0)
     except urllib.error.HTTPError as e:
@@ -31,7 +32,6 @@ def main():
             c = old.get(p["id"], [0, 0, 0])
         if any(c):
             out[p["id"]] = c
-        time.sleep(1.6)  # ~19 requests / 10 s, safely under the 30 / 10 s limit
     json.dump(out, open(out_path, "w"))
     print(f"{len(out)} items with reactions")
 
