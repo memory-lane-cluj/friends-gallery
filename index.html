@@ -137,11 +137,9 @@
   #ss.ui .bar { opacity: 1; } #ss.ui { cursor: default; }
 
   /* who's that game */
-  #game .gstage { position: relative; overflow: hidden; display: grid; place-items: center; }
-  #game .gwrap { position: relative; width: min(100vw, 900px); aspect-ratio: 4/3; max-height: 100%; overflow: hidden; border-radius: 12px; }
-  #game .gwrap img { width: 100%; height: 100%; object-fit: cover; transform: scale(9); transition: transform 25s linear; }
-  #game .gwrap img.go { transform: scale(1); }
-  #game .gwrap img.reveal { transform: scale(1); transition: transform .8s var(--ease); }
+  #game .gstage { position: relative; overflow: hidden; display: grid; place-items: center; min-height: 0; }
+  #game .gwrap { position: relative; overflow: hidden; border-radius: 12px; } /* sized to the photo's shape in JS */
+  #game .gwrap img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(9); visibility: hidden; }
   #game .hint { font-size: 18px; color: #fff; font-weight: 600; }
   #game .gbtns { display: flex; gap: 10px; }
   .big { background: var(--accent); color: #1a1206; border: 0; border-radius: 99px; padding: 12px 22px; font-weight: 700; cursor: pointer; }
@@ -498,18 +496,38 @@ $("ssPause").onclick = () => { ssPaused = !ssPaused; $("ssPause").textContent = 
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && layer === ss) closeLayer(); });
 
 /* ---------- who's that? zoom-out guessing game ---------- */
-const gImg = $("gImg"); let rounds = 0;
+const gImg = $("gImg"), gWrap = gImg.parentElement; let rounds = 0, gAnim, gP;
+function gFit() { // frame = photo's own shape, so the reveal shows the whole photo
+  if (!gP) return;
+  const box = gWrap.parentElement.getBoundingClientRect(), ar = gP.w / gP.h;
+  const w = Math.min(box.width, box.height * ar);
+  gWrap.style.width = w + "px"; gWrap.style.height = w / ar + "px";
+}
+addEventListener("resize", gFit);
 function gRound() {
   const P = pool().filter(p => p.type === "image"), p = pick(P.length ? P : images());
   if (!p) return;
-  gImg.className = ""; gImg.style.transformOrigin = `${15 + Math.random() * 70}% ${15 + Math.random() * 70}%`;
-  gImg.onload = () => requestAnimationFrame(() => requestAnimationFrame(() => gImg.className = "go"));
+  gAnim?.cancel(); gP = p; gFit();
+  gImg.style.visibility = "hidden"; // never flash the answer while the next photo loads
+  gImg.style.transformOrigin = `${15 + Math.random() * 70}% ${15 + Math.random() * 70}%`;
+  gImg.onload = () => {
+    gP = { w: gImg.naturalWidth, h: gImg.naturalHeight }; gFit(); // real shape of the served photo
+    gImg.style.visibility = "visible";
+    gAnim = gImg.animate([{ transform: "scale(9)" }, { transform: "scale(1)" }], { duration: 25000, easing: "linear", fill: "forwards" });
+  };
   gImg.src = src(p.id, 1600);
   $("gHint").textContent = pick(["Shout your guess: who, where, when?", "Who's that? First to guess wins!", "Where was this? Tick tock…", "Name everyone in it 👀"]);
   $("gScore").textContent = ++rounds;
 }
 $("gameBtn").onclick = () => { rounds = 0; openLayer($("game")); gRound(); };
-$("gReveal").onclick = () => { gImg.className = "reveal"; $("gHint").textContent = "Did you get it? 😄"; };
+$("gReveal").onclick = () => {
+  if (!gAnim) return;
+  const from = getComputedStyle(gImg).transform; // continue smoothly from wherever the zoom is now
+  gAnim.cancel();
+  gAnim = gImg.animate([{ transform: from }, { transform: "scale(1)" }], { duration: 700, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+  $("gHint").textContent = "Did you get it? 😄";
+};
+$("game").onclose = () => { gAnim?.cancel(); gAnim = null; };
 $("gNext").onclick = gRound;
 
 /* ---------- controls ---------- */
