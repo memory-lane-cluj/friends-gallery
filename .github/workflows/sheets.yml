@@ -1,0 +1,15 @@
+name: Contact sheets (temporary)
+on:
+  push:
+    branches: [sheets]
+permissions:
+  contents: write
+jobs:
+  sheets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow && python scripts/sheets.py
+      - run: |
+          git config user.name gallery-bot && git config user.email gallery-bot@users.noreply.github.com
+          git add sheet_*.jpg && git commit -m "contact sheets" && git push
