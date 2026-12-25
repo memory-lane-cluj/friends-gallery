@@ -31,11 +31,13 @@ jobs:
       - run: python scripts/update.py
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-      - name: Commit photos.json if it changed
+      - run: python scripts/loves.py
+        continue-on-error: true # reactions are a bonus; never block the photo refresh
+      - name: Commit photo list and reactions if they changed
         run: |
           git config user.name "gallery-bot"
           git config user.email "gallery-bot@users.noreply.github.com"
-          git add photos.json
+          git add photos.json loves.json 2>/dev/null || git add photos.json
           git diff --cached --quiet || (git commit -m "Refresh photo list from Drive" && git push)
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
