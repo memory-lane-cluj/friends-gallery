@@ -112,7 +112,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const src = (id, w) => `https://lh3.googleusercontent.com/d/${id}=w${w}`;
-const fmt = d => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const fmt = d => d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Date unknown";
 let all = [], shown = [], year = "all", cur = -1;
 
 const io = new IntersectionObserver(es => es.forEach(e => {
@@ -210,10 +210,11 @@ lb.addEventListener("touchend", e => {
 });
 
 fetch("photos.json", { cache: "no-store" }).then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] })).then(d => {
-  all = d.items.map(p => ({ ...p, year: p.date.slice(0, 4) })).sort((a, b) => a.date.localeCompare(b.date));
-  const ys = [...new Set(all.map(p => p.year))];
+  all = d.items.map(p => ({ ...p, year: p.date.slice(0, 4) || "Undated" }))
+    .sort((a, b) => (!a.date - !b.date) || a.date.localeCompare(b.date)); // undated last
+  const ys = [...new Set(all.map(p => p.year))], dated = ys.filter(y => y !== "Undated");
   $("stats").textContent = all.length
-    ? `${all.length} ${all.length === 1 ? "memory" : "memories"} · ${ys.length > 1 ? `${ys[0]} – ${ys.at(-1)}` : ys[0]}`
+    ? `${all.length} ${all.length === 1 ? "memory" : "memories"}${dated.length ? ` · ${dated[0]}${dated.length > 1 ? ` – ${dated.at(-1)}` : ""}` : ""}`
     : "New photos are on their way.";
   const h = decodeURIComponent(location.hash.slice(1));
   if (ys.includes(h)) year = h;
